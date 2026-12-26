@@ -542,7 +542,6 @@
                 android:textSize="10sp"
                 android:drawableStart="@drawable/ic_nav_home"
                 android:drawablePadding="0dp"
-                android:drawableTint="#FFFFFF"
                 android:background="@drawable/bg_nav_cart_button"
                 android:elevation="3dp"
                 android:clickable="true"
