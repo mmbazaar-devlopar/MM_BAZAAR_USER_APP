@@ -1,0 +1,584 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/surface_sub"
+    android:clipToPadding="false">
+
+    <!-- Premium rounded brand header -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="80dp"
+        android:background="@drawable/bg_app_header"
+        android:clipToOutline="true"
+        android:elevation="9dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="2dp">
+
+            <FrameLayout
+                android:layout_width="54dp"
+                android:layout_height="54dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_brand_logo"
+                android:padding="3dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:src="@mipmap/ic_launcher"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="MM Bazaar ব্র্যান্ড লোগো" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center_vertical"
+                android:paddingEnd="3dp">
+
+                <TextView
+                    android:id="@+id/tvStoreName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="MM BAZAAR"
+                    android:textColor="#FFFFFF"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.025"
+                    android:textSize="16sp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:id="@+id/tvStoreTagline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="আপনার বিশ্বস্ত শপ"
+                    android:textColor="#DCE6FF"
+                    android:textSize="11sp"
+                    android:letterSpacing="0.015"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvHeaderChat"
+                android:layout_width="35dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="2dp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text=""
+                android:drawableStart="@drawable/ic_header_chat"
+                android:drawablePadding="2dp"
+                android:textSize="17sp"
+                android:contentDescription="কাস্টমার চ্যাট"
+                android:background="@drawable/bg_header_action"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/tvHeaderWhatsApp"
+                android:layout_width="34dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text=""
+                android:drawableStart="@drawable/ic_action_whatsapp"
+                android:textColor="#69E3A0"
+                android:textStyle="bold"
+                android:textSize="19sp"
+                android:contentDescription="WhatsApp"
+                android:background="@drawable/bg_header_action"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/tvTheme"
+                android:layout_width="32dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text=""
+                android:drawableStart="@drawable/ic_header_theme"
+                android:textColor="#174B38"
+                android:textSize="19sp"
+                android:contentDescription="থিম পরিবর্তন"
+                android:background="@drawable/bg_header_action"
+                android:clickable="true"
+                android:focusable="true" />
+
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Home-only fixed search bar -->
+    <LinearLayout
+        android:id="@+id/homeSearchBar"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="6dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_search"
+        android:elevation="1dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="5dp">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:src="@android:drawable/ic_menu_search"
+            android:contentDescription="সার্চ"
+            android:tint="@color/text_secondary" />
+
+        <EditText
+            android:id="@+id/etSearch"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:paddingHorizontal="10dp"
+            android:textSize="14sp"
+            android:includeFontPadding="false"
+            android:hint="পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন..."
+            android:singleLine="true"
+            android:textColor="@color/text_main"
+            android:textColorHint="@color/text_secondary"
+            android:background="@android:color/transparent"
+            android:inputType="text"
+            android:imeOptions="actionSearch" />
+
+        <TextView
+            android:id="@+id/tvSearchClear"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="2dp"
+            android:gravity="center"
+            android:text=""
+            android:drawableStart="@drawable/ic_action_clear"
+            android:drawableTint="@color/text_secondary"
+            android:textSize="16sp"
+            android:textColor="@color/text_secondary"
+            android:visibility="gone"
+            android:background="@drawable/bg_search_action"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="সার্চ মুছুন" />
+
+        <TextView
+            android:id="@+id/tvVoiceSearch"
+            android:layout_width="42dp"
+            android:layout_height="46dp"
+            android:gravity="center"
+            android:text=""
+            android:drawableStart="@drawable/ic_action_voice"
+            android:drawableTint="@color/text_secondary"
+            android:textSize="18sp"
+            android:background="@drawable/bg_search_action"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="ভয়েস সার্চ" />
+
+        <ImageView
+            android:id="@+id/btnScrollTop"
+            android:layout_width="36dp"
+            android:layout_height="46dp"
+            android:padding="9dp"
+            android:src="@drawable/ic_arrow_upward"
+            android:scaleType="fitCenter"
+            android:tint="@color/gold_dark"
+            android:visibility="gone"
+            android:background="@drawable/bg_search_action"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="উপরে যান" />
+    </LinearLayout>
+
+    <!-- Home-only search history -->
+    <HorizontalScrollView
+        android:id="@+id/homeSearchHistory"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/searchHistoryContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingBottom="6dp" />
+    </HorizontalScrollView>
+
+    <!-- Store notice -->
+    <TextView
+        android:id="@+id/tvNotice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="8dp"
+        android:padding="10dp"
+        android:background="@drawable/bg_card"
+        android:textColor="@color/notice_text"
+        android:visibility="gone"
+        android:gravity="center"
+        android:textSize="12sp" />
+
+    <!-- Main content -->
+    <FrameLayout
+        android:id="@+id/contentHost"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeRefresh"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/mainScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="false"
+            android:clipToPadding="false"
+            android:overScrollMode="never">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="88dp">
+
+                <!-- Banner -->
+                <FrameLayout
+                    android:id="@+id/bannerFrame"
+                    android:layout_width="match_parent"
+                    android:layout_height="172dp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="15dp"
+                    android:background="@drawable/bg_card"
+                    android:elevation="3dp"
+                    android:clipToOutline="true">
+
+                    <ImageView
+                        android:id="@+id/ivBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:background="@drawable/bg_gold_button" />
+
+                    <TextView
+                        android:id="@+id/tvBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:visibility="gone" />
+
+                    <LinearLayout
+                        android:id="@+id/bannerDots"
+                        android:layout_width="match_parent"
+                        android:layout_height="22dp"
+                        android:layout_gravity="bottom|center_horizontal"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:background="#55000000" />
+                </FrameLayout>
+
+                <!-- Product heading and filter -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="10dp">
+
+                    <TextView
+                        android:id="@+id/tvProductHeading"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="সকল পণ্য"
+                        android:textColor="@color/text_main"
+                        android:textStyle="bold"
+                        android:textSize="19sp" />
+
+                    <TextView
+                        android:id="@+id/tvProductCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp"
+                        android:paddingEnd="8dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnFilter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:text="ফিল্টার"
+                        android:textSize="11sp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        app:cornerRadius="11dp" />
+                </LinearLayout>
+
+                <!-- Products -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvProducts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    android:paddingHorizontal="2dp"
+                    android:clipToPadding="false" />
+<TextView
+                    android:id="@+id/tvEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="30dp"
+                    android:gravity="center"
+                    android:text="পণ্য পাওয়া যায়নি"
+                    android:visibility="gone"
+                    android:textColor="@color/text_secondary" />
+
+                <!-- Flash sale -->
+                <LinearLayout
+                    android:id="@+id/flashSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="⚡ ফ্ল্যাশ সেল"
+                        android:textColor="@color/gold_dark"
+                        android:textStyle="bold"
+                        android:textSize="19sp"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="3dp" />
+
+                    <TextView
+                        android:id="@+id/tvFlashCountdown"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="সময় বাকি: --:--:--"
+                        android:textColor="@color/danger"
+                        android:textStyle="bold"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="7dp" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvFlash"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:nestedScrollingEnabled="false"
+                        android:paddingHorizontal="9dp"
+                        android:clipToPadding="false" />
+                </LinearLayout>
+
+                <!-- Categories are retained as a hidden view for category-page data binding -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="ক্যাটাগরি"
+                    android:textColor="@color/text_main"
+                    android:textStyle="bold"
+                    android:textSize="18sp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="7dp"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvCategories"
+                    android:layout_width="match_parent"
+                    android:layout_height="108dp"
+                    android:visibility="gone"
+                    android:paddingHorizontal="9dp"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never" />
+
+                <!-- Recently viewed -->
+                <LinearLayout
+                    android:id="@+id/recentSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="সম্প্রতি দেখা পণ্য"
+                        android:textColor="@color/text_main"
+                        android:textStyle="bold"
+                        android:textSize="16sp"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="13dp"
+                        android:paddingBottom="7dp" />
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/recentContainer"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="8dp" />
+                    </HorizontalScrollView>
+                </LinearLayout>
+
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+        <FrameLayout
+            android:id="@+id/pageHost"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Premium floating bottom navigation dock -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="3dp"
+        android:background="@drawable/bg_bottom_nav_dock"
+        android:elevation="16dp"
+        android:clipToPadding="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp">
+
+            
+
+            
+
+            
+
+            
+
+            
+        
+
+            <TextView
+                android:id="@+id/navCart"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text=""
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp"
+                android:drawableStart="@drawable/ic_nav_cart"
+                android:drawablePadding="0dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/navCatalog"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text=""
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp"
+                android:drawableStart="@drawable/ic_nav_catalog"
+                android:drawablePadding="0dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/navHome"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text=""
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
+                android:textSize="10sp"
+                android:drawableStart="@drawable/ic_nav_home"
+                android:drawablePadding="0dp"
+                android:drawableTint="#FFFFFF"
+                android:background="@drawable/bg_nav_cart_button"
+                android:elevation="3dp"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/navWishlist"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text=""
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp"
+                android:drawableStart="@drawable/ic_nav_wishlist"
+                android:drawablePadding="0dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/navProfile"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text=""
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp"
+                android:drawableStart="@drawable/ic_nav_profile"
+                android:drawablePadding="0dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

@@ -1,0 +1,1828 @@
+package com.mmbazaar.user.ui
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognizerIntent
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.*
+import androidx.appcompat.app.AlertDialog
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.snackbar.Snackbar
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import coil.load
+import com.mmbazaar.user.R
+import com.mmbazaar.user.catalog.CatalogFilterPolicy
+import com.mmbazaar.user.core.model.VariantStockPolicy
+import com.mmbazaar.user.catalog.CatalogQuery
+import com.mmbazaar.user.catalog.CatalogProduct
+import com.mmbazaar.user.catalog.ui.CatalogActionsOwner
+import com.mmbazaar.user.catalog.ui.CatalogFragment
+import com.mmbazaar.user.account.CustomerProfile
+import com.mmbazaar.user.productdetails.ProductDetails
+import com.mmbazaar.user.di.UserFeatureContainer
+import com.mmbazaar.user.auth.ui.AuthViewModelFactoryOwner
+import com.mmbazaar.user.auth.ui.AuthActionsOwner
+import com.mmbazaar.user.auth.ui.AuthFragment
+import com.mmbazaar.user.orders.ui.OrdersViewModelFactoryOwner
+import com.mmbazaar.user.checkout.ui.CheckoutViewModelFactoryOwner
+import com.mmbazaar.user.checkout.ui.CheckoutActionsOwner
+import com.mmbazaar.user.checkout.ui.CheckoutFragment
+import com.mmbazaar.user.checkout.CheckoutLine
+import com.mmbazaar.user.checkout.CheckoutEligibility
+import com.mmbazaar.user.checkout.CheckoutEligibilityPolicy
+import com.mmbazaar.user.checkout.CheckoutBlockReason
+import com.mmbazaar.user.checkout.CheckoutPricingConfig
+import com.mmbazaar.user.checkout.CheckoutPricingPolicy
+import com.mmbazaar.user.catalog.ui.CatalogViewModelFactoryOwner
+import com.mmbazaar.user.productdetails.ui.ProductDetailsViewModelFactoryOwner
+import com.mmbazaar.user.productdetails.ui.ProductDetailsActionsOwner
+import com.mmbazaar.user.productdetails.ui.ProductDetailsFragment
+import com.mmbazaar.user.cart.CartItem
+import com.mmbazaar.user.cart.ui.CartViewModelFactoryOwner
+import com.mmbazaar.user.cart.ui.CartActionsOwner
+import com.mmbazaar.user.cart.ui.CartFragment
+import com.mmbazaar.user.wishlist.ui.WishlistViewModelFactoryOwner
+import com.mmbazaar.user.wishlist.ui.WishlistActionsOwner
+import com.mmbazaar.user.wishlist.ui.WishlistProductDisplay
+import com.mmbazaar.user.wishlist.ui.WishlistFragment
+import com.mmbazaar.user.home.HomeBanner
+import com.mmbazaar.user.home.HomeCategory
+import com.mmbazaar.user.home.HomeProduct
+import com.mmbazaar.user.home.ui.HomeViewModelFactoryOwner
+import com.mmbazaar.user.account.ui.AccountViewModelFactoryOwner
+import com.mmbazaar.user.reviews.ui.ReviewsViewModelFactoryOwner
+import com.mmbazaar.user.notifications.ui.NotificationsViewModelFactoryOwner
+import com.mmbazaar.user.support.ui.SupportViewModelFactoryOwner
+import com.mmbazaar.user.support.ui.SupportActionsOwner
+import com.mmbazaar.user.support.ui.SupportFragment
+import com.mmbazaar.user.account.ui.AccountFragment
+import com.mmbazaar.user.account.ui.AccountActionsOwner
+import com.mmbazaar.user.notifications.ui.NotificationsFragment
+import com.mmbazaar.user.orders.OrderSummary
+import com.mmbazaar.user.orders.ui.OrdersFragment
+import com.mmbazaar.user.orders.ui.OrderTrackingFragment
+import com.mmbazaar.user.reviews.ui.ReviewsFragment
+import com.mmbazaar.user.core.network.StoreRealtime
+import com.mmbazaar.user.databinding.ActivityMainBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Fully native Kotlin/XML customer UI. No WebView is used. */
+class MainActivity : AppCompatActivity(), AuthViewModelFactoryOwner, CatalogViewModelFactoryOwner, CatalogActionsOwner, ProductDetailsViewModelFactoryOwner, ProductDetailsActionsOwner, CartViewModelFactoryOwner, WishlistViewModelFactoryOwner, WishlistActionsOwner, CartActionsOwner, OrdersViewModelFactoryOwner, CheckoutViewModelFactoryOwner, CheckoutActionsOwner, AuthActionsOwner, HomeViewModelFactoryOwner, AccountViewModelFactoryOwner, AccountActionsOwner, ReviewsViewModelFactoryOwner, NotificationsViewModelFactoryOwner, SupportViewModelFactoryOwner, SupportActionsOwner {
+    companion object { private const val VOICE_SEARCH_REQUEST = 731 }
+    private lateinit var b: ActivityMainBinding
+    private lateinit var featureContainer: UserFeatureContainer
+    private val products = mutableListOf<JSONObject>()
+    private val categories = mutableListOf<JSONObject>()
+    private val banners = mutableListOf<JSONObject>()
+    private var generatedBannerView: View? = null
+    private val homeAds = mutableListOf<JSONObject>()
+    private var activeCheckoutItems: List<CartItem> = emptyList()
+    private val wishlist = linkedSetOf<String>()
+    private var settings = JSONObject()
+    private var toggles = JSONObject()
+    private var categoryFilter = "all"
+    private var minPrice = 0.0
+    private var maxPrice = Double.MAX_VALUE
+    private var onlyInStock = false
+    private var sortMode = "newest"
+    private val guestOrderIds = mutableListOf<String>()
+    private val guestOrderTokens = mutableMapOf<String, String>()
+    private var userData = JSONObject()
+    private lateinit var productAdapter: ProductAdapter
+    private lateinit var categoryAdapter: CategoryAdapter
+    private lateinit var flashAdapter: ProductAdapter
+    private lateinit var homeRecycler: RecyclerView
+    private val prefs by lazy { getSharedPreferences("mmb_user_local", MODE_PRIVATE) }
+    private var activeRealtime: StoreRealtime? = null
+    private var cartSaveJob: kotlinx.coroutines.Job? = null
+    private var appliedCoupon = ""
+    private var discountPreview = 0.0
+    private var bannerIndex = 0
+    private var storeLoadInProgress = false
+    private var storeReloadPending = false
+    private var homeFilteredProducts: List<JSONObject> = emptyList()
+    private var homeDisplayedCount = 0
+    private val homeInitialBatchSize = 40
+    private val homeBatchSize = 40
+    private var productServerOffset = 0
+    private var productServerHasMore = true
+    private var productServerLoading = false
+    private var lastBackPressedAt = 0L
+    private var activeMainTab = "home"
+    private var activePageBack: (() -> Unit)? = null
+    private var initialDeepLinkHandled = false
+    private var maintenanceDialog: AlertDialog? = null
+    private val bannerSlideHandler = Handler(Looper.getMainLooper())
+    private val bannerSlideRunnable = object : Runnable { override fun run() { if (banners.size > 1 && !isFinishing) { bannerIndex = (bannerIndex + 1) % banners.size; showCurrentBanner(); bannerSlideHandler.postDelayed(this, 4500L) } } }
+    private var currentZone = "in"
+    private var selectedPayment = "cod"
+    private var activeChatView: View? = null
+    private val chatNotificationChannelId = "mmb_customer_chat"
+    private val refreshHandler = Handler(Looper.getMainLooper())
+    private val searchHandler = Handler(Looper.getMainLooper())
+    private val flashHandler = Handler(Looper.getMainLooper())
+    private var pendingSearchSave: Runnable? = null
+    private var searchRequestVersion = 0
+    private val flashTicker = object : Runnable { override fun run() { updateFlashCountdown(); if (!isFinishing) flashHandler.postDelayed(this, 1000L) } }
+    private val refreshFallback = object : Runnable { override fun run() { if (!isFinishing) { loadStore(); refreshHandler.postDelayed(this, 300_000L) } } }
+
+    override fun authViewModelFactory() = featureContainer.authViewModelFactory()
+    override fun onAuthCompleted() {
+        refreshUserData()
+        showProfile()
+    }
+    override fun catalogViewModelFactory() = featureContainer.catalogViewModelFactory()
+    override fun productDetailsViewModelFactory() = featureContainer.productDetailsViewModelFactory()
+    override fun cartViewModelFactory() = featureContainer.cartViewModelFactory()
+
+    override fun onCartCheckoutRequested(items: List<CartItem>) = openCheckoutFromFeature(items)
+    override fun wishlistViewModelFactory() = featureContainer.wishlistViewModelFactory()
+    override fun wishlistProductInfo(productId: String): WishlistProductDisplay? =
+        products.firstOrNull { it.optString("id") == productId }?.let {
+            WishlistProductDisplay(productId, it.optString("title", "পণ্য"), it.optDouble("price"))
+        }
+
+    override fun onWishlistProductSelected(productId: String) {
+        openProductById(productId)
+    }
+
+    override fun onWishlistItemRemoved(productId: String) {
+        wishlist.remove(productId)
+    }
+    override fun ordersViewModelFactory() = featureContainer.ordersViewModelFactory()
+    override fun checkoutViewModelFactory() = featureContainer.checkoutViewModelFactory()
+    override fun homeViewModelFactory() = featureContainer.homeViewModelFactory()
+    override fun accountViewModelFactory() = featureContainer.accountViewModelFactory()
+    override fun reviewsViewModelFactory() = featureContainer.reviewsViewModelFactory()
+    override fun notificationsViewModelFactory() = featureContainer.notificationsViewModelFactory()
+    override fun supportViewModelFactory() = featureContainer.supportViewModelFactory()
+    override fun onSupportOpened(messageContainer: LinearLayout) {
+        activeChatView = messageContainer
+        requestChatNotificationPermission()
+        val uid = featureContainer.currentUserId ?: return
+        refreshChatBadge()
+    }
+
+    override fun onSupportClosed() {
+        activeChatView = null
+    }
+
+    override fun isCheckoutWhatsAppEnabled(): Boolean =
+        toggles.optBoolean("f_s_wa_checkout", true) &&
+            settings.optString("whatsapp", settings.optString("phone")).filter(Char::isDigit).length >= 10
+
+    override fun availablePaymentCodes(): List<String> = buildList {
+        if (settings.optBoolean("cod_on", true)) add("cod")
+        if (settings.optBoolean("bkash_on", true) && settings.optString("bkash").isNotBlank()) add("bkash")
+        if (settings.optBoolean("nagad_on", true) && settings.optString("nagad").isNotBlank()) add("nagad")
+    }
+
+    override fun paymentNumberFor(paymentCode: String): String? = when (paymentCode) {
+        "bkash" -> settings.optString("bkash").takeIf(String::isNotBlank)
+        "nagad" -> settings.optString("nagad").takeIf(String::isNotBlank)
+        else -> null
+    }
+
+    override fun sendCheckoutWhatsApp(
+        name: String,
+        phone: String,
+        address: String,
+        notes: String,
+        paymentCode: String,
+        couponCode: String,
+        discount: Double,
+        deliveryZone: String
+    ) {
+        selectedPayment = paymentCode
+        appliedCoupon = couponCode
+        discountPreview = discount
+        currentZone = deliveryZone
+        openWhatsApp(name, phone, address, notes)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val dark = getSharedPreferences("mmb_user_local", MODE_PRIVATE).getBoolean("dark_mode", false); AppCompatDelegate.setDefaultNightMode(if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO)
+        super.onCreate(savedInstanceState)
+        b = ActivityMainBinding.inflate(layoutInflater); setContentView(b.root)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // Product details can be opened from Home as well as Catalog.
+                val back = activePageBack
+                if (back != null) {
+                    activePageBack = null
+                    back()
+                    return
+                }
+                if (activeMainTab != "home") {
+                    showHomeTab()
+                    return
+                }
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (::homeRecycler.isInitialized && homeRecycler.canScrollVertically(-1)) {
+                    homeRecycler.smoothScrollToPosition(0)
+                    return
+                }
+                if (now - lastBackPressedAt <= 2000L) {
+                    isEnabled = false
+                    finish()
+                } else {
+                    lastBackPressedAt = now
+                    toast("অ্যাপ বন্ধ করতে আবার Back চাপুন")
+                }
+            }
+        })
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val initialLeft = b.root.paddingLeft
+        val initialTop = b.root.paddingTop
+        val initialRight = b.root.paddingRight
+        val initialBottom = b.root.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(b.root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(initialLeft + bars.left, initialTop + bars.top, initialRight + bars.right, initialBottom + bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(b.root)
+        createChatNotificationChannel()
+        featureContainer = UserFeatureContainer(this)
+        supportFragmentManager.setFragmentResultListener(CheckoutFragment.RESULT_ORDER, this) { _, result ->
+            val orderId = result.getString(CheckoutFragment.KEY_ORDER_ID).orEmpty()
+            if (orderId.isNotBlank()) {
+                val guestToken = result.getString(CheckoutFragment.KEY_GUEST_TOKEN).orEmpty()
+                if (featureContainer.currentUserId == null) {
+                    if (guestToken.isNotBlank()) guestOrderTokens[orderId] = guestToken
+                    guestOrderIds.remove(orderId)
+                    guestOrderIds.add(0, orderId)
+                    while (guestOrderIds.size > 15) {
+                        val removed = guestOrderIds.removeAt(guestOrderIds.lastIndex)
+                        guestOrderTokens.remove(removed)
+                    }
+                }
+                activeCheckoutItems = emptyList()
+                lifecycleScope.launch { runCatching { featureContainer.clearCartItems() } }
+                appliedCoupon = ""
+                discountPreview = 0.0
+                saveLocal()
+                if (featureContainer.currentUserId != null) refreshUserData()
+                supportFragmentManager.popBackStackImmediate()
+                showOrderSuccess(orderId)
+            }
+        }
+        restoreLocal()
+        productAdapter = ProductAdapter(mutableListOf(), { wishlist.contains(it) }, ::showProduct, ::quickAdd, ::toggleWish, { toggles.optBoolean("f_p_brand", true) }, { toggles.optBoolean("f_p_oldprice", true) }, ::buyNow, { toggles.optBoolean("f_s_wishlist", true) })
+        categoryAdapter = CategoryAdapter(mutableListOf(), ::filterCategory)
+        flashAdapter = ProductAdapter(mutableListOf(), { wishlist.contains(it) }, ::showProduct, ::quickAdd, ::toggleWish, { toggles.optBoolean("f_p_brand", true) }, { toggles.optBoolean("f_p_oldprice", true) }, ::buyNow, { toggles.optBoolean("f_s_wishlist", true) })
+        b.rvFlash.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        b.rvFlash.setHasFixedSize(true); b.rvFlash.setItemViewCacheSize(3); b.rvFlash.adapter = flashAdapter
+        setupHomeProductRecycler()
+        b.rvCategories.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        b.rvCategories.setHasFixedSize(true); b.rvCategories.setItemViewCacheSize(3); b.rvCategories.adapter = categoryAdapter
+        b.swipeRefresh.setOnRefreshListener { loadStore() }
+        b.btnFilter.setIconResource(R.drawable.ic_action_filter)
+        b.btnFilter.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
+        b.etSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = applyFilter()
+            override fun afterTextChanged(s: android.text.Editable?) {
+                pendingSearchSave?.let { searchHandler.removeCallbacks(it) }
+                val term = s?.toString()?.trim().orEmpty()
+                if (term.length >= 2) {
+                    pendingSearchSave = Runnable { saveRecentSearch(term) }
+                    searchHandler.postDelayed(pendingSearchSave!!, 1200L)
+                }
+                b.tvSearchClear.visibility = if (term.isBlank()) View.GONE else View.VISIBLE
+                if (term.isBlank()) renderSearchHistory()
+            }
+        })
+        b.etSearch.setOnFocusChangeListener { _, focused -> if (focused && b.etSearch.text.isNullOrBlank()) renderSearchHistory() }
+        b.tvSearchClear.setOnClickListener { b.etSearch.text?.clear(); b.etSearch.requestFocus(); renderSearchHistory() }
+        b.tvVoiceSearch.setOnClickListener { startVoiceSearch() }
+        b.btnScrollTop.setOnClickListener { homeRecycler.smoothScrollToPosition(0) }
+        homeRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                b.btnScrollTop.visibility = if (homeRecycler.canScrollVertically(-1)) View.VISIBLE else View.GONE
+                val last = (homeRecycler.layoutManager as? GridLayoutManager)
+                    ?.findLastVisibleItemPosition() ?: return
+                if (last >= homeDisplayedCount - 6) {
+                    appendNextHomeBatch()
+                    if (homeDisplayedCount >= homeFilteredProducts.size && productServerHasMore) {
+                        loadNextProductPage()
+                    }
+                }
+            }
+        })
+        renderSearchHistory()
+        b.tvStoreName.setOnClickListener { categoryFilter = "all"; b.tvProductHeading.text = "সকল পণ্য"; applyFilter() }
+        b.tvHeaderChat.setOnClickListener { openChat() }
+        b.tvHeaderWhatsApp.setOnClickListener { openStoreWhatsApp() }
+        b.tvTheme.setOnClickListener { val dark = !prefs.getBoolean("dark_mode", false); prefs.edit().putBoolean("dark_mode", dark).apply(); recreate() }
+        b.navHome.setOnClickListener { showHomeTab() }
+        b.btnFilter.setOnClickListener { showFilters() }
+        b.tvProductHeading.setOnClickListener { showCategoryPage() }
+        b.navCatalog.setOnClickListener { showCategoryPage() }
+        b.navWishlist.setOnClickListener { if(toggles.optBoolean("f_s_wishlist",true)) showWishlist() else toast("পছন্দের তালিকা Admin থেকে বন্ধ রাখা হয়েছে") }
+        b.navCart.setOnClickListener { showCart() }
+        b.navProfile.setOnClickListener { showProfile() }
+        updateHeaderCartCount()
+        updateBottomNavigation("home")
+        showHomeTab()
+        loadStore()
+    }
+
+    /**
+     * Keep SwipeRefreshLayout's own internal progress view intact.
+     * Non-home destinations are rendered in a sibling FrameLayout instead of
+     * replacing SwipeRefreshLayout's child, which is not a general-purpose
+     * screen container.
+     */
+    private fun updateBottomNavigation(tab: String) {
+        val selectedColor = getColor(R.color.gold_dark)
+        val normalColor = getColor(R.color.text_secondary)
+        val items = listOf(
+            "home" to b.navHome,
+            "catalog" to b.navCatalog,
+            "wishlist" to b.navWishlist,
+            "profile" to b.navProfile
+        )
+        items.forEach { (key, view) ->
+            val active = tab == key
+            view.setTextColor(if (active) selectedColor else normalColor)
+            view.setBackgroundResource(if (active) R.drawable.bg_nav_item_selected else android.R.color.transparent)
+            view.alpha = if (active) 1f else 0.82f
+        }
+        // The raised center action is Home; Cart now occupies the first slot.
+        b.navHome.setTextColor(android.graphics.Color.WHITE)
+        b.navHome.setBackgroundResource(R.drawable.bg_nav_cart_button)
+        b.navHome.alpha = 1f
+        b.navHome.elevation = dpForMainPage(if (tab == "home") 10 else 7).toFloat()
+        b.navHome.scaleX = if (tab == "home") 1.04f else 1f
+        b.navHome.scaleY = if (tab == "home") 1.04f else 1f
+        b.navCart.setTextColor(normalColor)
+        b.navCart.setBackgroundResource(android.R.color.transparent)
+        b.navCart.alpha = 0.82f
+        b.navCart.elevation = 0f
+        b.navCart.scaleX = 1f
+        b.navCart.scaleY = 1f
+    }
+
+    private fun clearHostedFragments() {
+        while (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStackImmediate()
+        }
+        val hosted = supportFragmentManager.fragments.toList()
+        if (hosted.isNotEmpty()) {
+            runCatching {
+                supportFragmentManager.beginTransaction().apply { hosted.forEach { fragment -> remove(fragment) } }
+                    .commitNowAllowingStateLoss()
+            }
+        }
+    }
+
+    private fun showMainScreen(view: View, tab: String) {
+        clearHostedFragments()
+        b.swipeRefresh.isRefreshing = false
+        b.swipeRefresh.isEnabled = false
+        b.swipeRefresh.visibility = View.GONE
+        b.homeSearchBar.visibility = View.GONE
+        b.homeSearchHistory.visibility = View.GONE
+        b.pageHost.removeAllViews()
+        if (view.parent is android.view.ViewGroup) {
+            (view.parent as android.view.ViewGroup).removeView(view)
+        }
+        b.pageHost.addView(view, FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        b.pageHost.visibility = View.VISIBLE
+        activeMainTab = tab
+        updateBottomNavigation(tab)
+    }
+
+    private fun showHomeTab() {
+        clearHostedFragments()
+        b.pageHost.removeAllViews()
+        b.pageHost.visibility = View.GONE
+        b.swipeRefresh.visibility = View.VISIBLE
+        b.swipeRefresh.isRefreshing = false
+        b.swipeRefresh.isEnabled = true
+        b.homeSearchBar.visibility = View.VISIBLE
+        b.homeSearchHistory.visibility = View.VISIBLE
+        activeMainTab = "home"
+        activePageBack = null
+        categoryFilter = "all"
+        b.tvProductHeading.text = "সকল পণ্য"
+        applyFilter()
+        updateBottomNavigation("home")
+    }
+
+    private fun showFeaturePage(title: String, fragment: androidx.fragment.app.Fragment, tab: String, onBack: () -> Unit = { showProfile() }) {
+        val container = FrameLayout(this).apply { id = View.generateViewId() }
+        createMainPage(title, container, tab, onBack)
+        supportFragmentManager.beginTransaction().replace(container.id, fragment).commit()
+    }
+
+    private fun createMainPage(title: String, content: View, tab: String, onBack: () -> Unit = { showHomeTab() }): View {
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.surface_sub)) }
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)); setBackgroundColor(getColor(R.color.surface)); elevation = dp(2).toFloat() }
+        val heading = TextView(this).apply { text = title; textSize = 19f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(getColor(R.color.text_main)); layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f); gravity = Gravity.CENTER_VERTICAL }
+        val back = TextView(this).apply { text = ""; gravity = Gravity.CENTER; setTextColor(getColor(R.color.text_main)); setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_action_back, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(dp(42), dp(48)); contentDescription = "পেছনে যান"; setOnClickListener { activePageBack = null; onBack() } }
+        toolbar.addView(back); toolbar.addView(heading)
+        page.addView(toolbar)
+        if (content.parent is android.view.ViewGroup) (content.parent as android.view.ViewGroup).removeView(content)
+        page.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        showMainScreen(page, tab)
+        activePageBack = onBack
+        return page
+    }
+
+    private fun startVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "পণ্যের নাম বলুন")
+        }
+        runCatching { startActivityForResult(intent, VOICE_SEARCH_REQUEST) }
+            .onFailure { toast("এই ফোনে ভয়েস সার্চ চালু করা যাচ্ছে না") }
+    }
+
+        @Deprecated("Deprecated by Android, retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VOICE_SEARCH_REQUEST && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                b.etSearch.setText(spoken)
+                b.etSearch.setSelection(spoken.length)
+            } else toast("কথা বোঝা যায়নি")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        initialDeepLinkHandled = true
+        if (intent.getBooleanExtra("open_chat", false)) { intent.removeExtra("open_chat"); openChat() }
+        else handleDeepLink(intent)
+    }
+    override fun onResume() {
+        super.onResume()
+        startRealtime()
+        refreshHandler.removeCallbacks(refreshFallback)
+        refreshHandler.postDelayed(refreshFallback, 300_000L)
+        flashHandler.removeCallbacks(flashTicker)
+        flashHandler.post(flashTicker)
+        bannerSlideHandler.removeCallbacks(bannerSlideRunnable)
+        if (banners.size > 1) {
+            showCurrentBanner()
+            bannerSlideHandler.postDelayed(bannerSlideRunnable, 4500L)
+        }
+    }
+    override fun onPause() { refreshHandler.removeCallbacks(refreshFallback); bannerSlideHandler.removeCallbacks(bannerSlideRunnable); flashHandler.removeCallbacks(flashTicker); activeRealtime?.close(); activeRealtime = null; super.onPause() }
+
+    private fun restoreLocal() {
+        lifecycleScope.launch {
+            runCatching { featureContainer.getWishlistProductIds() }
+                .onSuccess { ids -> wishlist.clear(); wishlist.addAll(ids) }
+        }
+        lifecycleScope.launch {
+            runCatching { featureContainer.getGuestOrderAccess() }
+                .onSuccess { access ->
+                    guestOrderIds.clear()
+                    guestOrderIds.addAll(access.orderIds)
+                    guestOrderTokens.clear()
+                    guestOrderTokens.putAll(access.accessTokens)
+                }
+        }
+    }
+    private fun saveLocal() {
+        // Wishlist and guest-order persistence are owned by their feature repositories.
+        cartSaveJob?.cancel()
+        cartSaveJob = lifecycleScope.launch {
+            runCatching { featureContainer.saveGuestOrderAccess(guestOrderIds.toList(), guestOrderTokens.toMap()) }
+        }
+        updateHeaderCartCount()
+    }
+
+    private fun updateHeaderCartCount() {
+        if (!::b.isInitialized) return
+        b.navWishlist.text = ""
+    }
+
+    private fun openStoreWhatsApp() {
+        val number = settings.optString("whatsapp").ifBlank { settings.optString("phone") }.filter { it.isDigit() }
+        if (number.isBlank()) { toast("WhatsApp নম্বর সেট করা নেই"); return }
+        val uri = Uri.parse("https://wa.me/88${number.removePrefix("88")}")
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure { toast("WhatsApp খোলা যায়নি") }
+    }
+
+    private fun defaultStoreSettings() = JSONObject()
+        .put("store_name", "MM BAZAAR")
+        .put("phone", "01937175424")
+        .put("whatsapp", "01937175424")
+        .put("marquee", "⚡ MM BAZAAR — আপনার বিশ্বস্ত অনলাইন শপ")
+        .put("del_in", 60)
+        .put("del_out", 120)
+        .put("tax", 0)
+        .put("min_order", 0)
+        .put("free_delivery_threshold", 0)
+        .put("bkash", "01937175424")
+        .put("nagad", "01937175424")
+        .put("bkash_on", true)
+        .put("nagad_on", true)
+        .put("cod_on", true)
+        .put("maintenance", false)
+
+    private fun defaultFeatureToggles() = JSONObject()
+        .put("f_p_brand", true)
+        .put("f_p_size", true)
+        .put("f_p_color", true)
+        .put("f_p_oldprice", true)
+        .put("f_s_flash_sale", true)
+        .put("f_s_wishlist", true)
+        .put("f_s_hide_out_stock", false)
+        .put("f_s_banners", true)
+        .put("f_s_marquee_notice", true)
+        .put("f_s_guest_checkout", true)
+        .put("f_s_wa_checkout", true)
+
+    private fun mergeRemoteConfig(defaults: JSONObject, remote: JSONObject?): JSONObject {
+        val merged = JSONObject(defaults.toString())
+        if (remote != null) {
+            val keys = remote.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                merged.put(key, remote.get(key))
+            }
+        }
+        return merged
+    }
+
+    private fun HomeBanner.toLegacyJson() = JSONObject()
+        .put("id", id).put("image_url", imageUrl).put("title", title)
+        .put("link_url", linkUrl).put("sort_order", sortOrder).put("is_active", isActive)
+
+    private fun HomeCategory.toLegacyJson() = JSONObject()
+        .put("id", id).put("name", name).put("image_url", imageUrl)
+        .put("description", description).put("sort_order", sortOrder).put("is_active", isActive)
+
+    private fun HomeProduct.toLegacyJson() = JSONObject()
+        .put("id", id).put("title", title).put("price", price).put("old_price", oldPrice)
+        .put("brand", brand).put("description", description).put("category_id", categoryId)
+        .put("category_review_status", categoryReviewStatus).put("stock", stock)
+        .put("image_url", imageUrl).put("image_gallery", JSONArray(imageGallery))
+        .put("sizes", JSONArray(sizes)).put("colors", JSONArray(colors))
+        .put("variant_stock", JSONObject().apply { variantStock.forEach { (key, value) -> put(key, value) } })
+        .put("is_flash_sale", isFlashSale).put("flash_ends_at", flashEndsAt)
+        .put("avg_rating", averageRating).put("review_count", reviewCount)
+        .put("is_active", isActive).put("created_at", createdAt)
+
+    private fun OrderSummary.toLegacyJson() = JSONObject()
+        .put("id", id).put("order_code", orderNumber).put("status", status)
+        .put("total_amount", total).put("created_at", createdAt)
+        .put("items", JSONArray().apply {
+            items.forEach { item -> put(JSONObject().put("title", item.title).put("qty", item.quantity)) }
+        })
+        .put("courier_info", JSONObject().apply {
+            put("service", courierService ?: "")
+            put("trackingId", trackingId ?: "")
+        })
+
+    private fun CustomerProfile.toLegacyJson() = JSONObject()
+        .put("id", id).put("name", name).put("phone", phone).put("email", email)
+        .put("address", address).put("loyalty_points", loyaltyPoints).put("is_blocked", isBlocked)
+
+    private fun ProductDetails.toLegacyJson(): JSONObject {
+        val existing = products.firstOrNull { it.optString("id") == id }
+            ?.let { JSONObject(it.toString()) } ?: JSONObject()
+        val variants = JSONObject().apply {
+            variantStock.forEach { (key, value) -> put(key, value) }
+        }
+        return existing
+            .put("id", id)
+            .put("title", title)
+            .put("brand", brand)
+            .put("description", description)
+            .put("price", price)
+            .put("old_price", oldPrice)
+            .put("category_id", categoryId)
+            .put("category_review_status", categoryReviewStatus)
+            .put("stock", stock)
+            .put("image_url", imageUrl)
+            .put("image_gallery", JSONArray(gallery))
+            .put("sizes", JSONArray(sizes))
+            .put("colors", JSONArray(colors))
+            .put("variant_stock", variants)
+            .put("is_flash_sale", isFlashSale)
+            .put("flash_ends_at", flashEndsAt)
+            .put("avg_rating", averageRating)
+            .put("review_count", reviewCount)
+            .put("is_active", isActive)
+            .put("created_at", createdAt)
+    }
+
+    private fun loadStore() {
+        if (storeLoadInProgress) { storeReloadPending = true; return }
+        storeLoadInProgress = true
+        lifecycleScope.launch {
+        b.swipeRefresh.isRefreshing = true
+        try {
+            val remoteSettings = featureContainer.loadStoreSettings()
+            settings = mergeRemoteConfig(defaultStoreSettings(), JSONObject(remoteSettings.globalConfigJson))
+            toggles = mergeRemoteConfig(defaultFeatureToggles(), JSONObject(remoteSettings.featureTogglesJson))
+            applyAdminVisibility()
+            val homeContent = featureContainer.loadHomeContent()
+            categories.clear()
+            homeContent.categories.filter { it.isActive }.forEach { categories.add(it.toLegacyJson()) }
+            categoryAdapter.replace(categories)
+            banners.clear()
+            homeContent.banners.filter { it.isActive }.forEach { banners.add(it.toLegacyJson()) }
+            products.clear()
+            productServerOffset = homeContent.featuredProducts.size
+            productServerHasMore = homeContent.featuredProducts.size == homeInitialBatchSize
+            productServerLoading = false
+            homeContent.featuredProducts.forEach { product ->
+                if (product.isActive &&
+                    (!toggles.optBoolean("f_s_hide_out_stock", false) || product.availableStock() > 0)
+                ) products.add(product.toLegacyJson())
+            }
+            applyFilter()
+            val flash = products.filter { p -> p.optBoolean("is_flash_sale", false) && (p.optString("flash_ends_at").isBlank() || p.optString("flash_ends_at").take(19) > SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",Locale.US).format(Date())) }
+            b.flashSection.visibility = if (flash.isNotEmpty() && toggles.optBoolean("f_s_flash_sale", true)) View.VISIBLE else View.GONE
+            flashAdapter.replace(flash)
+            updateFlashCountdown()
+            val noticeText = if(settings.optBoolean("maintenance",false)) "দোকানটি সাময়িক রক্ষণাবেক্ষণে আছে" else settings.optString("marquee").trim()
+            b.tvNotice.text = noticeText
+            b.tvNotice.visibility = if(toggles.optBoolean("f_s_marquee_notice",true) && noticeText.isNotBlank()) View.VISIBLE else View.GONE
+            b.tvNotice.isSingleLine = true
+            b.tvNotice.ellipsize = TextUtils.TruncateAt.MARQUEE
+            b.tvNotice.marqueeRepeatLimit = -1
+            b.tvNotice.isSelected = true
+            renderRecentlyViewed()
+            b.tvStoreName.text = settings.optString("store_name", "MM BAZAAR").ifBlank { "MM BAZAAR" }
+            b.tvStoreTagline.text = settings.optString("tagline").ifBlank { settings.optString("store_tagline").ifBlank { "আপনার বিশ্বস্ত শপ" } }
+            val bannersOn=toggles.optBoolean("f_s_banners",true) && banners.isNotEmpty()
+            b.ivBanner.visibility=if(bannersOn) View.VISIBLE else View.GONE
+            b.tvBanner.visibility=View.GONE
+            b.bannerDots.visibility=if(bannersOn && banners.size > 1) View.VISIBLE else View.GONE
+            b.tvBanner.text=banners.firstOrNull()?.optString("title")?.ifBlank { settings.optString("store_name","MM BAZAAR") } ?: settings.optString("store_name","MM BAZAAR")
+            if(bannersOn) {
+                bannerIndex = 0
+                showCurrentBanner()
+                bannerSlideHandler.removeCallbacks(bannerSlideRunnable)
+                bannerSlideHandler.postDelayed(bannerSlideRunnable, 4500L)
+                b.ivBanner.isClickable = false
+                b.tvBanner.isClickable = false
+                var bannerDownX = 0f
+                b.bannerFrame.setOnTouchListener { _, event ->
+                    when (event.action) {
+                        MotionEvent.ACTION_DOWN -> { bannerDownX = event.x; true }
+                        MotionEvent.ACTION_UP -> {
+                            val delta = event.x - bannerDownX
+                            if (kotlin.math.abs(delta) > 45 && banners.size > 1) {
+                                bannerIndex = (bannerIndex + (if (delta < 0) 1 else -1) + banners.size) % banners.size
+                                showCurrentBanner()
+                            } else {
+                                val url = banners.getOrNull(bannerIndex)?.optString("link_url").orEmpty().trim()
+                                when {
+                                    url.startsWith("http://") || url.startsWith("https://") ->
+                                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                            .onFailure { toast("ব্যানারের লিংক খোলা যায়নি") }
+                                    url.startsWith("mmbazaar://catalog") -> showCategoryPage()
+                                    url.startsWith("mmbazaar://home") -> showHomeTab()
+                                    else -> showCategoryPage()
+                                }
+                            }
+                            true
+                        }
+                        else -> true
+                    }
+                }
+            } else {
+                bannerSlideHandler.removeCallbacks(bannerSlideRunnable)
+                b.bannerFrame.setOnTouchListener(null)
+            }
+            if(featureContainer.currentUserId!=null) { refreshUserData(); refreshChatBadge() } else { b.tvHeaderChat.text="" }
+            applyFilter()
+            if (intent.getBooleanExtra("open_chat", false)) { intent.removeExtra("open_chat"); openChat() }
+            else if (!initialDeepLinkHandled) { initialDeepLinkHandled = true; handleDeepLink(intent) }
+        } catch(e:Exception) { toast("ডেটা লোড হয়নি: ${e.message}") } finally {
+            b.swipeRefresh.isRefreshing = false
+            storeLoadInProgress = false
+            if (storeReloadPending && !isFinishing) {
+                storeReloadPending = false
+                refreshHandler.postDelayed({ if (!isFinishing) loadStore() }, 500L)
+            }
+        }
+    } }
+
+    private fun applyAdminVisibility() {
+        b.tvHeaderWhatsApp.visibility = if (toggles.optBoolean("f_s_wa_checkout", true)) View.VISIBLE else View.GONE
+        b.navWishlist.visibility = if (toggles.optBoolean("f_s_wishlist", true)) View.VISIBLE else View.GONE
+        if (settings.optBoolean("maintenance", false)) {
+            if (maintenanceDialog?.isShowing != true && !isFinishing) {
+                maintenanceDialog = AlertDialog.Builder(this)
+                    .setTitle("দোকান সাময়িক বন্ধ")
+                    .setMessage("দোকানটি বর্তমানে রক্ষণাবেক্ষণে আছে। Admin চালু না করা পর্যন্ত অ্যাপ ব্যবহার করা যাবে না।")
+                    .setCancelable(false)
+                    .create().also { dialog -> dialog.setOnDismissListener { maintenanceDialog = null }; dialog.show() }
+            }
+        } else {
+            maintenanceDialog?.dismiss()
+            maintenanceDialog = null
+        }
+    }
+
+    private fun startRealtime() {
+        activeRealtime?.close()
+        activeRealtime = featureContainer.createStoreRealtime { table ->
+            runOnUiThread {
+                when (table) {
+                    "products", "categories", "banners", "coupons", "settings" -> loadStore()
+                    "users" -> refreshUserData()
+                    "chats", "chat_messages" -> {
+                        refreshChatBadge()
+                        if (activeChatView == null && table == "chat_messages") notifyLatestIncomingChatMessage()
+                    }
+                    else -> refreshChatBadge()
+                }
+            }
+        }.also { it.connect() }
+    }
+    private fun refreshUserData() {
+        lifecycleScope.launch {
+            runCatching {
+                featureContainer.getCustomerProfile()?.let { userData = it.toLegacyJson() }
+                if (userData.optBoolean("is_blocked", false)) {
+                    featureContainer.signOut()
+                    userData = JSONObject()
+                    b.tvHeaderChat.text = ""
+                    toast("আপনার অ্যাকাউন্টটি Admin থেকে ব্লক করা হয়েছে")
+                } else refreshChatBadge()
+            }
+        }
+    }
+
+    private fun renderRecentlyViewed() {
+        val target = b.recentContainer; target.removeAllViews()
+        val ids = runCatching { val a = JSONArray(prefs.getString("recent_products", "[]")); (0 until a.length()).map { a.optString(it) } }.getOrDefault(emptyList())
+        val recent = ids.mapNotNull { id -> products.firstOrNull { it.optString("id") == id } }.take(6)
+        recent.forEach { p ->
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = getDrawable(R.drawable.bg_card); setPadding(8,8,8,8); layoutParams = LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * .36f).toInt(), -2).apply { setMargins(6,4,6,8) }; setOnClickListener { showProduct(p) } }
+            val image = ImageView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 104); scaleType = ImageView.ScaleType.CENTER_CROP; load(p.optString("image_url").ifBlank { null }) { placeholder(R.drawable.bg_card); error(R.drawable.bg_card) } }
+            card.addView(image)
+            card.addView(TextView(this).apply { text = p.optString("title"); maxLines = 2; textSize = 12f; setTextColor(getColor(R.color.text_main)); setPadding(2,6,2,2) })
+            card.addView(TextView(this).apply { text = "৳${money(p.optDouble("price"))}"; textSize = 13f; setTextColor(getColor(R.color.gold_dark)); setPadding(2,2,2,2) })
+            target.addView(card)
+        }
+        b.recentSection.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+
+    private fun saveRecentSearch(term: String) {
+        val old = runCatching { JSONArray(prefs.getString("recent_searches", "[]")) }.getOrElse { JSONArray() }
+        val items = (0 until old.length()).map { old.optString(it) }.filter { !it.equals(term, true) }.toMutableList()
+        items.add(0, term); val saved = JSONArray(); items.take(6).forEach { saved.put(it) }; prefs.edit().putString("recent_searches", saved.toString()).apply(); renderSearchHistory()
+    }
+    private fun renderSearchHistory() {
+        val target=b.searchHistoryContainer; target.removeAllViews()
+        val a=runCatching { JSONArray(prefs.getString("recent_searches", "[]")) }.getOrElse { JSONArray() }
+        if(a.length()==0 || !b.etSearch.hasFocus() || !b.etSearch.text.isNullOrBlank()){ target.parent?.let { (it as? View)?.visibility=View.GONE }; return }
+        for(i in 0 until a.length()) { val term=a.optString(i); val chip=TextView(this).apply { text=term; setPadding(18,9,18,9); setTextColor(getColor(R.color.text_main)); background=getDrawable(R.drawable.bg_card); layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(4,0,4,0)}; setOnClickListener { b.etSearch.setText(term); b.etSearch.setSelection(term.length); b.etSearch.clearFocus(); target.parent?.let{(it as? View)?.visibility=View.GONE} } }; target.addView(chip) }
+        val clear=TextView(this).apply { text="সব মুছুন"; setPadding(14,9,14,9); setTextColor(getColor(R.color.danger)); setOnClickListener { prefs.edit().remove("recent_searches").apply(); renderSearchHistory() } }; target.addView(clear)
+        target.parent?.let { (it as? View)?.visibility=View.VISIBLE }
+    }
+    private fun updateFlashCountdown() {
+        val now=System.currentTimeMillis()
+        val next=products.filter{it.optBoolean("is_flash_sale",false)}.mapNotNull{p->p.optString("flash_ends_at").takeIf{it.isNotBlank()}?.let{ raw -> parseIsoMillis(raw)?.let{it to p} }}.filter{it.first>now}.minByOrNull{it.first}
+        if(next==null){ b.tvFlashCountdown.text="বিশেষ ফ্ল্যাশ অফার"; return }
+        val millis=next.first-now
+        if(millis<=0){ b.tvFlashCountdown.text="ফ্ল্যাশ সেলের সময় শেষ"; return }
+        val sec=millis/1000; val days=sec/86400; val hours=(sec%86400)/3600; val mins=(sec%3600)/60; val seconds=sec%60
+        b.tvFlashCountdown.text="সময় বাকি: ${if(days>0)"${days} দিন " else ""}${String.format(Locale.US,"%02d:%02d:%02d",hours,mins,seconds)}"
+    }
+    private fun parseIsoMillis(raw:String):Long? {
+        val formats=listOf("yyyy-MM-dd'T'HH:mm:ss.SSSXXX","yyyy-MM-dd'T'HH:mm:ssXXX","yyyy-MM-dd'T'HH:mm:ss.SSS'Z'","yyyy-MM-dd'T'HH:mm:ss'Z'")
+        for(pattern in formats){ val parsed=runCatching{SimpleDateFormat(pattern,Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}.parse(raw)?.time}.getOrNull(); if(parsed!=null)return parsed }
+        return null
+    }
+    private fun handleDeepLink(i:Intent?) {
+        val uri=i?.data ?: return
+        val page=(uri.getQueryParameter("go") ?: uri.getQueryParameter("page") ?: if(uri.host=="product")"product" else "").lowercase()
+        val pid=uri.getQueryParameter("p") ?: uri.getQueryParameter("id") ?: uri.lastPathSegment?.takeIf{page=="product"}
+        when(page){"home"->{categoryFilter="all";applyFilter()};"category","products"->showCategoryPage();"cart"->showCart();"wishlist"->showWishlist();"profile"->showProfile();"product"->if(!pid.isNullOrBlank())openProductById(pid)}
+        if(!pid.isNullOrBlank() && page!="product") openProductById(pid)
+    }
+    private fun openProductById(id: String) {
+        val cached = products.firstOrNull { it.optString("id") == id }
+        if (cached != null) { showProduct(cached); return }
+        lifecycleScope.launch {
+            runCatching {
+                val product = featureContainer.getProductDetails(id)
+                if (product != null) showProduct(product.toLegacyJson()) else toast("পণ্যটি খুঁজে পাওয়া যায়নি")
+            }.onFailure { toast("পণ্য লোড হয়নি: ${it.message}") }
+        }
+    }
+    private fun showCurrentBanner() {
+        val item = banners.getOrNull(bannerIndex) ?: return
+        val imageValue = item.optString("image_url").trim()
+        generatedBannerView?.let { b.bannerFrame.removeView(it) }
+        generatedBannerView = null
+
+        // Campaign banners use category-matched catalogue photography.
+        // A real image URL saved by Admin still takes precedence.
+        val imageUrl = if (imageValue.startsWith("mmbazaar-banner://")) {
+            resolveBannerImage(item)
+        } else {
+            imageValue
+        }
+        b.ivBanner.visibility = View.GONE
+        b.tvBanner.visibility = View.GONE
+        val photoBanner = createPhotoBanner(item, imageUrl)
+        generatedBannerView = photoBanner
+        b.bannerFrame.addView(photoBanner, 0, FrameLayout.LayoutParams(-1, -1))
+
+        // Do not expose campaign count or a long row of 100 position dots to customers.
+        b.bannerDots.removeAllViews()
+        b.bannerDots.visibility = View.GONE
+    }
+
+    private fun resolveBannerImage(item: JSONObject): String {
+        val order = item.optInt("sort_order", bannerIndex + 1)
+        val preferredCategories = when (order) {
+            1 -> listOf("man fashion", "women fashion", "mobile")
+            2 -> listOf("bags", "women fashion", "shoes")
+            3 -> listOf("mobile", "electronics", "watches")
+            4 -> listOf("women fashion", "man fashion")
+            5 -> listOf("man fashion", "shoes")
+            6 -> listOf("personal care", "beauty", "jewelry")
+            7 -> listOf("man fashion", "shoes", "watches")
+            8 -> listOf("home", "kitchen", "women fashion")
+            9 -> listOf("mobile", "electronics")
+            10 -> listOf("kitchen", "home appliances", "home & living")
+            11 -> listOf("sports", "bags", "mobile")
+            12 -> listOf("jewelry", "watches", "beauty")
+            13 -> listOf("man fashion", "shoes")
+            14 -> listOf("women fashion", "bags")
+            15 -> listOf("kitchen", "home appliances", "electronics")
+            16 -> listOf("baby fashion", "books", "home")
+            17 -> listOf("baby fashion", "bags", "women fashion")
+            18 -> listOf("watches", "jewelry", "man fashion")
+            19 -> listOf("mobile", "women fashion", "man fashion")
+            else -> listOf("bags", "mobile", "electronics")
+        }
+        val safeProducts = products.filter { product ->
+            val title = product.optString("title").lowercase(Locale.ROOT)
+            val image = product.optString("image_url").trim()
+            image.startsWith("http") &&
+                !title.contains("penis") &&
+                !title.contains("adult") &&
+                !title.contains("sex")
+        }
+        val preferred = safeProducts.filter { product ->
+            val categoryId = product.optString("category_id")
+            val categoryName = categories.firstOrNull {
+                it.optString("id") == categoryId
+            }?.optString("name").orEmpty().lowercase(Locale.ROOT)
+            preferredCategories.any { categoryName.contains(it) }
+        }
+        val choices = if (preferred.isNotEmpty()) preferred else safeProducts
+        if (choices.isEmpty()) return ""
+        return choices[(order - 1).coerceAtLeast(0) % choices.size].optString("image_url")
+    }
+
+    private fun createPhotoBanner(item: JSONObject, imageUrl: String): View {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val headlineText = item.optString("title").ifBlank {
+            settings.optString("store_name", "MM BAZAAR")
+        }
+        val order = item.optInt("sort_order", bannerIndex + 1)
+        val kind = item.optString("image_url").substringAfter("mmbazaar-banner://", "signature")
+        val subtitleText = when (kind) {
+            "collection" -> "নতুন ট্রেন্ড, নতুন পছন্দ। সব এক জায়গায়।"
+            "deals" -> "পছন্দের পণ্যে দারুণ সাশ্রয়, প্রতিদিন।"
+            else -> if (order == 20) "নির্ভরযোগ্য পণ্য, সহজ অনলাইন কেনাকাটা।"
+                else "আপনার প্রতিদিনের পছন্দ, আরও সুন্দর দামে।"
+        }
+        val root = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(0xFF17243A.toInt())
+            }
+            clipToOutline = true
+            contentDescription = headlineText
+        }
+        val photo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = null
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (imageUrl.isNotBlank()) {
+                load(imageUrl) { crossfade(false) }
+            }
+        }
+        root.addView(photo, FrameLayout.LayoutParams(-1, -1))
+
+        val shade = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xE6101929.toInt(), 0xA6101929.toInt(), 0x12101929)
+            ).apply { cornerRadius = dp(16).toFloat() }
+        }
+        root.addView(shade, FrameLayout.LayoutParams(-1, -1))
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(88), dp(22))
+        }
+        val heading = TextView(this).apply {
+            text = headlineText
+            textSize = 16f
+            maxLines = 2
+            includeFontPadding = false
+            setLineSpacing(0f, 1.02f)
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(android.graphics.Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        content.addView(heading)
+
+        val description = TextView(this).apply {
+            text = subtitleText
+            textSize = 10f
+            maxLines = 2
+            includeFontPadding = false
+            setTextColor(0xFFE8EEF5.toInt())
+            setLineSpacing(dp(1).toFloat(), 1f)
+            setPadding(0, dp(5), 0, 0)
+        }
+        content.addView(description)
+
+        val cta = TextView(this).apply {
+            text = "এখনই দেখুন  ›"
+            textSize = 8.5f
+            letterSpacing = 0.03f
+            setTextColor(0xFF17243A.toInt())
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(0xFFFFD36A.toInt())
+            }
+        }
+        content.addView(cta, LinearLayout.LayoutParams(-2, -2).apply {
+            topMargin = dp(8)
+        })
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        return root
+    }
+
+    private fun applyFilter(keepDisplayedCount: Boolean = false) {
+        val q = b.etSearch.text?.toString()?.trim().orEmpty()
+        val requestVersion = ++searchRequestVersion
+        val productSnapshot = products.toList()
+        val categorySnapshot = categories.toList()
+        val selectedCategory = categoryFilter
+        val selectedMinPrice = minPrice
+        val selectedMaxPrice = maxPrice
+        val stockOnly = onlyInStock
+        val selectedSort = sortMode
+        lifecycleScope.launch {
+            val rankedIds = if (q.isNotBlank()) runCatching {
+                featureContainer.getRankedCatalogProductIds(
+                    CatalogQuery(
+                        text = q,
+                        categoryId = selectedCategory,
+                        minPrice = selectedMinPrice,
+                        maxPrice = selectedMaxPrice,
+                        inStockOnly = stockOnly,
+                        sortMode = selectedSort
+                    )
+                )
+            }.getOrNull() else null
+            if (requestVersion != searchRequestVersion || isFinishing) return@launch
+            val list = withContext(Dispatchers.Default) {
+                val byId = productSnapshot.associateBy { it.optString("id") }
+                val categoryNames = categorySnapshot.associate {
+                    it.optString("id") to it.optString("name")
+                }
+                val catalog = productSnapshot.map { product ->
+                    CatalogProduct(
+                        id = product.optString("id"),
+                        title = product.optString("title"),
+                        brand = product.optString("brand"),
+                        description = product.optString("description"),
+                        categoryId = product.optString("category_id"),
+                        categoryName = categoryNames[product.optString("category_id")].orEmpty(),
+                        price = product.optDouble("price"),
+                        createdAt = product.optString("created_at"),
+                        availableStock = availableStock(product, "", "")
+                    )
+                }
+                CatalogFilterPolicy.filterProducts(
+                    products = catalog,
+                    query = q,
+                    categoryId = selectedCategory,
+                    minPrice = selectedMinPrice,
+                    maxPrice = selectedMaxPrice,
+                    stockOnly = stockOnly,
+                    sortMode = selectedSort,
+                    rankedIds = rankedIds
+                ).mapNotNull { byId[it.id] }
+            }
+            if (requestVersion != searchRequestVersion || isFinishing) return@launch
+            homeFilteredProducts = list
+            homeDisplayedCount = minOf(
+                list.size,
+                if (keepDisplayedCount) maxOf(homeDisplayedCount, homeInitialBatchSize)
+                else homeInitialBatchSize
+            )
+            productAdapter.replace(list.take(homeDisplayedCount))
+            b.tvProductCount.text = "${list.size} টি পণ্য"
+            b.tvEmpty.text = "কোনো পণ্য পাওয়া যায়নি"
+            b.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+            if (q.isNotBlank() && productServerHasMore && !productServerLoading) {
+                loadNextProductPage()
+            }
+        }
+    }
+
+    private fun appendNextHomeBatch() {
+        if (homeDisplayedCount >= homeFilteredProducts.size) return
+        val end = minOf(homeDisplayedCount + homeBatchSize, homeFilteredProducts.size)
+        productAdapter.append(homeFilteredProducts.subList(homeDisplayedCount, end))
+        homeDisplayedCount = end
+    }
+
+    private fun loadNextProductPage() {
+        if (productServerLoading || !productServerHasMore || isFinishing) return
+        productServerLoading = true
+        lifecycleScope.launch {
+            try {
+                val page = featureContainer.loadHomeProductPage(productServerOffset, homeBatchSize)
+                productServerOffset += page.size
+                productServerHasMore = page.size == homeBatchSize
+                page.forEach { product ->
+                    val legacyProduct = product.toLegacyJson()
+                    if (product.isActive &&
+                        (!toggles.optBoolean("f_s_hide_out_stock", false) || product.availableStock() > 0)
+                    ) products.add(legacyProduct)
+                }
+                if (page.isNotEmpty()) {
+                    val flash = products.filter { product ->
+                        product.optBoolean("is_flash_sale", false) &&
+                            (product.optString("flash_ends_at").isBlank() ||
+                                product.optString("flash_ends_at").take(19) >
+                                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date()))
+                    }
+                    flashAdapter.replace(flash)
+                    applyFilter(keepDisplayedCount = true)
+                }
+            } catch (error: Exception) {
+                toast("আরও পণ্য লোড করা যায়নি: ${error.message}")
+            } finally {
+                productServerLoading = false
+                if (!isFinishing) {
+                    val homeSearchActive = activeMainTab == "home" && b.etSearch.text?.toString()?.isNotBlank() == true
+                    if (homeSearchActive && productServerHasMore) {
+                        homeRecycler.post { loadNextProductPage() }
+                    } else {
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Home uses one virtualized vertical RecyclerView. The former page content
+     * becomes a full-span header, while product cards are recycled grid items.
+     */
+    private fun setupHomeProductRecycler() {
+        val scroll = b.mainScroll
+        // The header is moved into a RecyclerView item; do not let NestedScrollView
+        // stretch it to the viewport height, which creates a large blank gap above products.
+        scroll.isFillViewport = false
+        val header = scroll.getChildAt(0) as? LinearLayout
+            ?: throw IllegalStateException("Home content header is missing")
+        header.removeView(b.rvProducts)
+        val parent = scroll.parent as? android.view.ViewGroup
+            ?: throw IllegalStateException("Home scroll parent is missing")
+        val index = parent.indexOfChild(scroll)
+        parent.removeView(scroll)
+        homeRecycler = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@MainActivity, 2).apply {
+                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int = if (position == 0) 2 else 1
+                }
+            }
+            setHasFixedSize(false)
+            setItemViewCacheSize(4)
+            itemAnimator = null
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            adapter = androidx.recyclerview.widget.ConcatAdapter(SingleViewAdapter(header), productAdapter)
+        }
+        parent.addView(homeRecycler, index, android.view.ViewGroup.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+    }
+
+    private fun showFilters() {
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,0)}
+        val min=EditText(this).apply{hint="সর্বনিম্ন দাম";inputType=InputType.TYPE_CLASS_NUMBER;setText(if(minPrice>0)minPrice.toInt().toString() else "");styleFormField(this)}
+        val max=EditText(this).apply{hint="সর্বোচ্চ দাম";inputType=InputType.TYPE_CLASS_NUMBER;setText(if(maxPrice<Double.MAX_VALUE)maxPrice.toInt().toString() else "");styleFormField(this)}
+        val stock=CheckBox(this).apply{text="শুধু স্টকে থাকা পণ্য";isChecked=onlyInStock}
+        val sort=Spinner(this).apply{adapter=spinnerAdapter(listOf("নতুন আগে","দাম কম থেকে বেশি","দাম বেশি থেকে কম"));setSelection(when(sortMode){"price_asc"->1;"price_desc"->2;else->0});styleSpinner(this)}
+        box.addView(min);box.addView(max);box.addView(stock);box.addView(label("সাজান"));box.addView(sort)
+        AlertDialog.Builder(this).setTitle("পণ্য ফিল্টার").setView(box).setPositiveButton("প্রয়োগ করুন"){_,_->minPrice=min.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0)?:0.0;maxPrice=max.text.toString().toDoubleOrNull()?.takeIf{it>0}?:Double.MAX_VALUE;onlyInStock=stock.isChecked;sortMode=when(sort.selectedItemPosition){1->"price_asc";2->"price_desc";else->"newest"};applyFilter()}.setNeutralButton("রিসেট"){_,_->minPrice=0.0;maxPrice=Double.MAX_VALUE;onlyInStock=false;sortMode="newest";applyFilter()}.setNegativeButton("বন্ধ",null).show()
+    }
+    private fun filterCategory(id:String,name:String) { categoryFilter=id; b.tvProductHeading.text=if(id=="all") "সকল পণ্য" else name; applyFilter() }
+
+    private fun showCategoryPage() {
+        showFeaturePage(
+            "ক্যাটালগ",
+            CatalogFragment.newInstance(categoryFilter),
+            "catalog"
+        ) { showHomeTab() }
+    }
+
+
+    private fun CatalogProduct.toLegacyJson(): JSONObject {
+        val existing = products.firstOrNull { it.optString("id") == id }
+            ?.let { JSONObject(it.toString()) } ?: JSONObject()
+        val variants = JSONObject().apply {
+            variantStock.forEach { (key, value) -> put(key, value) }
+        }
+        return existing
+            .put("id", id)
+            .put("title", title)
+            .put("brand", brand)
+            .put("description", description)
+            .put("category_id", categoryId)
+            .put("price", price)
+            .put("old_price", oldPrice)
+            .put("created_at", createdAt)
+            .put("stock", stock)
+            .put("variant_stock", variants)
+            .put("image_url", imageUrl)
+            .put("image_gallery", JSONArray(imageGallery))
+            .put("sizes", JSONArray(sizes))
+            .put("colors", JSONArray(colors))
+            .put("avg_rating", averageRating)
+            .put("review_count", reviewCount)
+    }
+
+    override fun onCatalogProductSelected(product: CatalogProduct) {
+        showProduct(product.toLegacyJson())
+    }
+
+    override fun onCatalogQuickAdd(product: CatalogProduct) {
+        quickAdd(product.toLegacyJson())
+    }
+
+    override fun onCatalogBuyNow(product: CatalogProduct) {
+        buyNow(product.toLegacyJson())
+    }
+
+    override fun onCatalogWishlistToggle(product: CatalogProduct) {
+        toggleWish(product.toLegacyJson())
+    }
+
+    override fun isCatalogWishlistEnabled(): Boolean = toggles.optBoolean("f_s_wishlist", true)
+    override fun isCatalogBrandVisible(): Boolean = toggles.optBoolean("f_p_brand", true)
+    override fun isCatalogOldPriceVisible(): Boolean = toggles.optBoolean("f_p_oldprice", true)
+    override fun isCatalogWishlistVisible(): Boolean = toggles.optBoolean("f_s_wishlist", true)
+    override fun isCatalogProductWishlisted(productId: String): Boolean = wishlist.contains(productId)
+
+    private fun hasVariantStock(p:JSONObject)=p.optJSONObject("variant_stock")!=null
+    private fun availableStock(p: JSONObject, size: String, color: String): Int {
+        val variantObject = p.optJSONObject("variant_stock") ?: JSONObject()
+        val variants = buildMap {
+            val keys = variantObject.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                put(key, variantObject.optInt(key, 0))
+            }
+        }
+        return VariantStockPolicy.availableStock(p.optInt("stock", 0), variants, size, color)
+    }
+    private fun addLine(p: JSONObject, size: String, color: String, qty: Int = 1, checkoutAfterAdd: Boolean = false) {
+        if (settings.optBoolean("maintenance", false)) {
+            toast("দোকানটি সাময়িক রক্ষণাবেক্ষণে আছে")
+            return
+        }
+        val configuredVariants = p.optJSONObject("variant_stock")
+        if (configuredVariants != null && configuredVariants.length() > 0 &&
+            size.isBlank() && color.isBlank() && !configuredVariants.has("|")
+        ) {
+            toast("এই পণ্যটি কিনতে আগে সাইজ বা রঙ নির্বাচন করুন")
+            return
+        }
+        val variantStock = configuredVariants ?: JSONObject()
+        val stock = buildMap {
+            val keys = variantStock.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                put(key, variantStock.optInt(key, 0))
+            }
+        }
+        val item = CartItem(
+            product = com.mmbazaar.user.cart.CartProductSnapshot(
+                id = p.optString("id"),
+                title = p.optString("title"),
+                price = p.optDouble("price"),
+                imageUrl = p.optString("image_url"),
+                stock = p.optInt("stock", 0),
+                variantStock = stock,
+                dataSnapshot = p.toString()
+            ),
+            quantity = qty,
+            size = size,
+            color = color
+        )
+        lifecycleScope.launch {
+            runCatching { featureContainer.addCartItem(item) }
+                .onSuccess {
+                    saveLocal()
+                    toast("কার্টে যোগ হয়েছে")
+                    if (checkoutAfterAdd) showCheckout()
+                }
+                .onFailure { error ->
+                    toast(error.message ?: "কার্টে যোগ করা যায়নি")
+                }
+        }
+    }
+    private fun quickAdd(p:JSONObject) {
+        val size = if (toggles.optBoolean("f_p_size", true)) stringArray(p.optJSONArray("sizes")).firstOrNull().orEmpty() else ""
+        val color = if (toggles.optBoolean("f_p_color", true)) stringArray(p.optJSONArray("colors")).firstOrNull().orEmpty() else ""
+        addLine(p, size, color)
+    }
+    private fun buyNow(p: JSONObject) {
+        if (settings.optBoolean("maintenance", false)) {
+            toast("দোকানটি সাময়িক রক্ষণাবেক্ষণে আছে")
+            return
+        }
+        val size = if (toggles.optBoolean("f_p_size", true)) stringArray(p.optJSONArray("sizes")).firstOrNull().orEmpty() else ""
+        val color = if (toggles.optBoolean("f_p_color", true)) stringArray(p.optJSONArray("colors")).firstOrNull().orEmpty() else ""
+        addLine(p, size, color, checkoutAfterAdd = true)
+    }
+    private fun toggleWish(p: JSONObject) {
+        if (!toggles.optBoolean("f_s_wishlist", true)) {
+            toast("পছন্দের তালিকা Admin থেকে বন্ধ রাখা হয়েছে")
+            return
+        }
+        val id = p.optString("id")
+        if (id.isBlank()) return
+        lifecycleScope.launch {
+            runCatching { featureContainer.toggleWishlistProductId(id) }
+                .onSuccess { ids ->
+                    wishlist.clear()
+                    wishlist.addAll(ids)
+                    toast(if (id in wishlist) "পছন্দের তালিকায় যোগ হয়েছে" else "পছন্দের তালিকা থেকে সরানো হয়েছে")
+                }
+                .onFailure { toast(it.message ?: "পছন্দের তালিকা আপডেট হয়নি") }
+        }
+    }
+    private fun showWishlist() {
+        if (!toggles.optBoolean("f_s_wishlist", true)) {
+            toast("পছন্দের তালিকা Admin থেকে বন্ধ রাখা হয়েছে")
+            return
+        }
+        showFeaturePage("পছন্দের তালিকা", WishlistFragment(), "wishlist") { showHomeTab() }
+    }
+
+    private fun showProduct(p: JSONObject) {
+        val productId = p.optString("id")
+        if (productId.isBlank()) return
+        val recent = runCatching { JSONArray(prefs.getString("recent_products", "[]")) }.getOrElse { JSONArray() }
+        val ids = (0 until recent.length()).map { recent.optString(it) }
+            .filter { it != productId }.toMutableList()
+        ids.add(0, productId)
+        val saved = JSONArray()
+        ids.take(10).forEach { saved.put(it) }
+        prefs.edit().putString("recent_products", saved.toString()).apply()
+        renderRecentlyViewed()
+
+        val returnTab = activeMainTab
+        val back: () -> Unit = {
+            when (returnTab) {
+                "catalog" -> showCategoryPage()
+                "cart" -> showCart()
+                "wishlist" -> showWishlist()
+                "profile" -> showProfile()
+                else -> showHomeTab()
+            }
+        }
+        showFeaturePage(
+            "পণ্যের বিবরণ",
+            ProductDetailsFragment.newInstance(productId),
+            returnTab,
+            back
+        )
+    }
+
+
+    override fun isProductOptionEnabled(option: String): Boolean = when (option) {
+        "size" -> toggles.optBoolean("f_p_size", true)
+        "color" -> toggles.optBoolean("f_p_color", true)
+        else -> true
+    }
+
+    override fun addProductToCart(product: ProductDetails, size: String, color: String) {
+        addLine(product.toLegacyJson(), size, color)
+    }
+
+    override fun buyProductNow(product: ProductDetails, size: String, color: String) {
+        addLine(product.toLegacyJson(), size, color, checkoutAfterAdd = true)
+    }
+
+    override fun showProductReviews(product: ProductDetails) {
+        val returnTab = activeMainTab
+        val fragment = ReviewsFragment().apply {
+            arguments = Bundle().apply { putString(ReviewsFragment.ARG_PRODUCT_ID, product.id) }
+        }
+        showFeaturePage("পণ্যের রিভিউ", fragment, returnTab) {
+            showProduct(product.toLegacyJson())
+        }
+    }
+
+    override fun writeProductReview(product: ProductDetails) {
+        openReview(product.toLegacyJson())
+    }
+
+    private fun shareProduct(p: JSONObject) {
+        val text = "${p.optString("title")}\nমূল্য: ৳${money(p.optDouble("price"))}\n${p.optString("description")}\nhttps://mm-bazaar.web.app/?p=${Uri.encode(p.optString("id"))}"
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "পণ্য শেয়ার করুন"))
+    }
+
+    private fun showCart() {
+        showFeaturePage("আমার কার্ট", CartFragment(), "cart") { showHomeTab() }
+    }
+
+    private fun dpForMainPage(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun checkoutBlockReason(items: List<CartItem>): CheckoutBlockReason? =
+        CheckoutEligibilityPolicy.evaluate(
+            CheckoutEligibility(
+                maintenanceMode = settings.optBoolean("maintenance", false),
+                itemSubtotal = items.sumOf { it.lineTotal },
+                minimumOrder = settings.optDouble("min_order", 0.0),
+                hasItems = items.isNotEmpty(),
+                guestCheckoutEnabled = toggles.optBoolean("f_s_guest_checkout", true),
+                isAuthenticated = !featureContainer.currentUserId.isNullOrBlank()
+            )
+        )
+
+    private fun handleCheckoutBlock(reason: CheckoutBlockReason?) {
+        when (reason) {
+            CheckoutBlockReason.MAINTENANCE -> toast("দোকানটি সাময়িক রক্ষণাবেক্ষণে আছে")
+            CheckoutBlockReason.EMPTY_CART, null -> Unit
+            CheckoutBlockReason.MINIMUM_ORDER ->
+                toast("ন্যূনতম ৳${money(settings.optDouble("min_order", 0.0))} অর্ডার করুন")
+            CheckoutBlockReason.LOGIN_REQUIRED -> showAuth()
+        }
+    }
+
+    private fun openCheckoutFromFeature(items: List<CartItem>) {
+        val blocked = checkoutBlockReason(items)
+        if (blocked != null) {
+            handleCheckoutBlock(blocked)
+            return
+        }
+        openCheckoutFeature(items)
+    }
+
+    private fun openCheckoutFeature(cartItems: List<CartItem>) {
+        activeCheckoutItems = cartItems
+        clearHostedFragments()
+        val lines = JSONArray().apply {
+            cartItems.forEach { item ->
+                put(JSONObject()
+                    .put("id", item.product.id)
+                    .put("title", item.product.title)
+                    .put("price", item.product.price)
+                    .put("qty", item.quantity)
+                    .put("size", item.size)
+                    .put("color", item.color))
+            }
+        }
+        val fragment = CheckoutFragment().apply {
+            arguments = Bundle().apply {
+                putString(CheckoutFragment.ARG_LINES, lines.toString())
+                putString(CheckoutFragment.ARG_NAME, userData.optString("name"))
+                putString(CheckoutFragment.ARG_PHONE, userData.optString("phone"))
+                putString(CheckoutFragment.ARG_ADDRESS, userData.optString("address"))
+            }
+        }
+        b.swipeRefresh.isRefreshing = false
+        b.swipeRefresh.isEnabled = false
+        b.swipeRefresh.visibility = View.GONE
+        b.homeSearchBar.visibility = View.GONE
+        b.homeSearchHistory.visibility = View.GONE
+        b.pageHost.removeAllViews()
+        b.pageHost.visibility = View.VISIBLE
+        supportFragmentManager.beginTransaction()
+            .replace(b.pageHost.id, fragment, "checkout-feature")
+            .addToBackStack("checkout-feature")
+            .commit()
+        activeMainTab = "checkout"
+        activePageBack = {
+            supportFragmentManager.popBackStackImmediate()
+            showCart()
+        }
+        updateBottomNavigation("checkout")
+    }
+
+    private fun showCheckout() {
+        lifecycleScope.launch {
+            runCatching { featureContainer.getCartItems() }
+                .onSuccess { items ->
+                    activeCheckoutItems = items
+                    val blocked = checkoutBlockReason(items)
+                    if (blocked != null) {
+                        handleCheckoutBlock(blocked)
+                    } else {
+                        openCheckoutFeature(items)
+                    }
+                }
+                .onFailure { toast(it.message ?: "কার্ট লোড করা যায়নি") }
+        }
+    }
+
+    private fun openWhatsApp(name: String, phone: String, address: String, notes: String) {
+        if (settings.optBoolean("maintenance", false)) {
+            toast("দোকানটি সাময়িক রক্ষণাবেক্ষণে আছে")
+            return
+        }
+        if (!toggles.optBoolean("f_s_wa_checkout", true)) {
+            toast("WhatsApp checkout Admin থেকে বন্ধ রাখা হয়েছে")
+            return
+        }
+        val number = settings.optString("whatsapp").ifBlank { settings.optString("phone") }.filter { it.isDigit() }
+        if (number.isBlank()) {
+            toast("WhatsApp নম্বর সেট করা নেই")
+            return
+        }
+
+        val lines = activeCheckoutItems.map { item ->
+            CheckoutLine(
+                productId = item.product.id,
+                title = item.product.title,
+                quantity = item.quantity,
+                unitPrice = item.product.price,
+                size = item.size,
+                color = item.color
+            )
+        }
+        val quote = CheckoutPricingPolicy.quote(
+            lines = lines,
+            deliveryZone = currentZone,
+            discount = discountPreview.coerceAtLeast(0.0),
+            config = CheckoutPricingConfig(
+                deliveryInside = settings.optDouble("del_in", 60.0),
+                deliveryOutside = settings.optDouble("del_out", 120.0),
+                freeDeliveryThreshold = settings.optDouble("free_delivery_threshold", 0.0),
+                taxPercent = settings.optDouble("tax", 0.0)
+            )
+        )
+        val paymentLabel = when (selectedPayment) {
+            "bkash" -> "বিকাশ"
+            "nagad" -> "নগদ"
+            else -> "ক্যাশ অন ডেলিভারি"
+        }
+        val itemLines = lines.mapIndexed { index, line ->
+            "${index + 1}. ${line.title}${if (line.size.isNotBlank()) " | সাইজ: ${line.size}" else ""}${if (line.color.isNotBlank()) " | কালার: ${line.color}" else ""} × ${line.quantity} = ৳${money(line.lineTotal)}"
+        }
+        val deliveryLabel = if (quote.deliveryFee == 0.0 &&
+            settings.optDouble("free_delivery_threshold", 0.0) > 0.0 &&
+            (quote.itemSubtotal - quote.discount) >= settings.optDouble("free_delivery_threshold", 0.0)
+        ) "ফ্রি" else "৳${money(quote.deliveryFee)}"
+        val message = (
+            listOf("নতুন অর্ডার — ${settings.optString("store_name", "MM BAZAAR")}", "") +
+                itemLines +
+                listOf("", "সাবটোটাল: ৳${money(quote.itemSubtotal)}") +
+                (if (quote.discount > 0.0) listOf("ডিসকাউন্ট: -৳${money(quote.discount)}") else emptyList()) +
+                listOf(
+                    "ডেলিভারি: $deliveryLabel",
+                    "ট্যাক্স: ৳${money(quote.tax)}",
+                    "সর্বমোট: ৳${money(quote.payableTotal)}",
+                    "",
+                    "নাম: $name",
+                    "মোবাইল: $phone",
+                    "ঠিকানা: $address",
+                    if (notes.isNotBlank()) "নোট: $notes" else "",
+                    "পেমেন্ট: $paymentLabel"
+                )
+            ).filter { it.isNotBlank() }.joinToString("\n")
+        val uri = Uri.parse(
+            "https://wa.me/88${number.removePrefix("88")}?text=${URLEncoder.encode(message, "UTF-8")}"
+        )
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            .onFailure { toast("WhatsApp খোলা যায়নি") }
+    }
+
+    private fun showOrders() {
+        if (featureContainer.currentUserId == null && guestOrderIds.isEmpty()) {
+            showAuth()
+            return
+        }
+        val fragment = if (featureContainer.currentUserId.isNullOrBlank()) {
+            OrdersFragment.newGuestInstance(guestOrderTokens.toMap())
+        } else {
+            OrdersFragment()
+        }
+        showFeaturePage("আমার অর্ডারসমূহ", fragment, "profile") { showProfile() }
+    }
+
+    private fun trackByPhone() {
+        showFeaturePage("অর্ডার ট্র্যাক করুন", OrderTrackingFragment(), "profile") { showProfile() }
+    }
+
+    private fun showProfile() {
+        val loggedIn = !featureContainer.currentUserId.isNullOrBlank()
+        if (loggedIn) {
+            lifecycleScope.launch {
+                runCatching { featureContainer.getCustomerProfile()?.let { userData = it.toLegacyJson() } }
+                showFeaturePage("প্রোফাইল", AccountFragment.newInstance(true), "profile") { showHomeTab() }
+            }
+        } else {
+            showFeaturePage("প্রোফাইল", AccountFragment.newInstance(false), "profile") { showHomeTab() }
+        }
+    }
+
+
+    override fun openAccountAuth() = showAuth()
+    override fun openAccountOrders() = showOrders()
+    override fun openAccountTracking() = trackByPhone()
+    override fun openAccountNotifications() = showFeaturePage("নোটিফিকেশন", NotificationsFragment(), "profile") { showProfile() }
+    override fun openAccountChat() = openChat()
+    override fun openAccountPolicy(key: String, title: String) = showPolicy(key, title)
+    override fun openAccountHelpline() = callHelpline()
+    override fun openAccountExternal(url: String) = openExternal(url)
+    override fun accountSignOut() {
+        lifecycleScope.launch {
+            runCatching {
+                featureContainer.signOut()
+                userData = JSONObject()
+                toast("লগআউট হয়েছে")
+                showProfile()
+            }.onFailure { toast(it.message ?: "লগআউট ব্যর্থ") }
+        }
+    }
+
+    private fun openExternal(url:String){ runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { toast("লিংক খোলা যায়নি") } }
+    private fun callHelpline(){ val phone=settings.optString("phone","01937175424").filter{it.isDigit()}; runCatching { startActivity(Intent(Intent.ACTION_DIAL,Uri.parse("tel:$phone"))) }.onFailure { toast("ফোন অ্যাপ খোলা যায়নি") } }
+    private fun showPolicy(key:String,title:String){ AlertDialog.Builder(this).setTitle(title).setMessage(settings.optString(key).ifBlank{"তথ্য পাওয়া যায়নি"}).setPositiveButton("বন্ধ",null).show() }
+
+        private fun showOrderSuccess(orderId: String) {
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(28, 28, 28, 28) }
+        content.addView(TextView(this).apply { text = "✓"; textSize = 54f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.success)) })
+        content.addView(TextView(this).apply { text = "আপনার অর্ডার গ্রহণ করা হয়েছে"; textSize = 20f; setTypeface(null, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; setTextColor(getColor(R.color.text_main)); setPadding(0, 12, 0, 8) })
+        content.addView(TextView(this).apply { text = "অর্ডার আইডি: ${orderId.take(18)}"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.text_secondary)); setPadding(0, 8, 0, 24) })
+        val orders = Button(this).apply { text = "আমার অর্ডারসমূহ"; styleActionButton(this, true); setOnClickListener { showOrders() } }
+        val home = Button(this).apply { text = "হোমে ফিরুন"; styleActionButton(this, false); setOnClickListener { showHomeTab() } }
+        content.addView(orders, LinearLayout.LayoutParams(-1, dpForMainPage(50)).apply { setMargins(0, 8, 0, 4) })
+        content.addView(home, LinearLayout.LayoutParams(-1, dpForMainPage(50)).apply { setMargins(0, 4, 0, 8) })
+        createMainPage("অর্ডার সফল হয়েছে", content, "checkout") { showHomeTab() }
+    }
+
+    private fun showAuth() {
+        val returnTab = activeMainTab
+        showFeaturePage("লগইন / রেজিস্ট্রেশন", AuthFragment(), returnTab) {
+            when (returnTab) {
+                "cart" -> showCart()
+                "profile" -> showProfile()
+                "checkout" -> showCart()
+                else -> showHomeTab()
+            }
+        }
+    }
+
+    private fun openReview(product: JSONObject) {
+        if (featureContainer.currentUserId.isNullOrBlank()) {
+            showAuth()
+            return
+        }
+        val fragment = ReviewsFragment().apply {
+            arguments = Bundle().apply {
+                putString(ReviewsFragment.ARG_PRODUCT_ID, product.optString("id"))
+            }
+        }
+        showFeaturePage("পণ্যের রিভিউ", fragment, activeMainTab) {
+            showProduct(product)
+        }
+    }
+
+    private fun createChatNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(chatNotificationChannelId, "কাস্টমার সাপোর্ট মেসেজ", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "MM BAZAAR কাস্টমার সাপোর্টের নতুন মেসেজ"
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun requestChatNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 732)
+        }
+    }
+
+    private fun notifyLatestIncomingChatMessage() {
+        val uid = featureContainer.currentUserId ?: return
+        if (activeChatView != null) return
+        lifecycleScope.launch {
+            runCatching {
+                val message = featureContainer.getLatestIncomingSupportMessage() ?: return@launch
+                if (message.senderId == uid) return@launch
+                val messageKey = message.id.ifBlank { message.timestamp + message.text }
+                val prefsKey = "last_chat_notification_key"
+                if (messageKey.isBlank() || prefs.getString(prefsKey, "") == messageKey) return@launch
+                prefs.edit().putString(prefsKey, messageKey).apply()
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return@launch
+                val openIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra("open_chat", true)
+                }
+                val pending = PendingIntent.getActivity(this@MainActivity, 733, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                val notification = NotificationCompat.Builder(this@MainActivity, chatNotificationChannelId)
+                    .setSmallIcon(android.R.drawable.ic_dialog_email)
+                    .setContentTitle("MM BAZAAR সাপোর্ট")
+                    .setContentText(message.text.ifBlank { "আপনার নতুন মেসেজ এসেছে" })
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(message.text.ifBlank { "আপনার নতুন মেসেজ এসেছে" }))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setAutoCancel(true)
+                    .setContentIntent(pending)
+                    .build()
+                NotificationManagerCompat.from(this@MainActivity).notify(734, notification)
+            }
+        }
+    }
+
+    private fun refreshChatBadge() {
+        val uid = featureContainer.currentUserId
+        if (uid.isNullOrBlank()) { b.tvHeaderChat.text = ""; return }
+        lifecycleScope.launch {
+            runCatching {
+                val unread = featureContainer.hasUnreadSupportMessages()
+                b.tvHeaderChat.text = if (unread) "1" else ""
+                b.tvHeaderChat.contentDescription = if (unread) "কাস্টমার চ্যাট, নতুন মেসেজ আছে" else "কাস্টমার চ্যাট"
+            }
+        }
+    }
+
+    private fun openChat() {
+        val uid = featureContainer.currentUserId
+        if (uid.isNullOrBlank()) { showAuth(); return }
+        val returnTab = activeMainTab
+        showFeaturePage("কাস্টমার সাপোর্ট", SupportFragment(), returnTab) {
+            activeChatView = null
+            when (returnTab) {
+                "catalog" -> showCategoryPage()
+                "cart" -> showCart()
+                "wishlist" -> showWishlist()
+                "profile" -> showProfile()
+                else -> showHomeTab()
+            }
+        }
+    }
+
+    private fun stringArray(a:JSONArray?):List<String> = if(a==null) emptyList() else (0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}
+    private fun spinnerAdapter(items:List<String>)=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,items)
+    private fun actionIconFor(label: String): Int {
+        val value = label.lowercase(Locale.ROOT)
+        return when {
+            "কার্টে যোগ" in value -> R.drawable.ic_product_add
+            "এখনই কিনুন" in value -> R.drawable.ic_product_buy
+            "শেয়ার" in value -> R.drawable.ic_action_share
+            "রিভিউ" in value || "রেটিং" in value -> R.drawable.ic_action_review
+            "চেকআউট" in value || "শপিং করুন" in value -> R.drawable.ic_action_checkout
+            "কুপন" in value -> R.drawable.ic_action_coupon
+            "কপি" in value -> R.drawable.ic_action_copy
+            "নিশ্চিত" in value || "জমা দিন" in value || "সংরক্ষণ" in value -> R.drawable.ic_action_confirm
+            "whatsapp" in value -> R.drawable.ic_action_whatsapp
+            "বাতিল" in value || "বাদ দিন" in value -> R.drawable.ic_action_cancel
+            "ট্র্যাক" in value -> R.drawable.ic_action_track
+            "সম্পাদনা" in value || "আপডেট" in value -> R.drawable.ic_action_edit
+            "অর্ডার" in value -> R.drawable.ic_action_orders
+            "খুঁজুন" in value -> R.drawable.ic_action_track
+            "চ্যাট" in value || "সাপোর্ট" in value -> R.drawable.ic_header_chat
+            "লগইন" in value || "অ্যাকাউন্ট খুলুন" in value || "রেজিস্ট্রেশন" in value -> R.drawable.ic_action_login
+            "রিটার্ন" in value -> R.drawable.ic_action_return
+            "প্রাইভেসি" in value -> R.drawable.ic_action_privacy
+            "সম্পর্কে" in value || "তথ্য" in value -> R.drawable.ic_action_info
+            "হটলাইন" in value || "ফোন" in value || "কল" in value -> R.drawable.ic_header_phone
+            "facebook" in value -> R.drawable.ic_action_facebook
+            "youtube" in value -> R.drawable.ic_action_youtube
+            "tiktok" in value -> R.drawable.ic_action_tiktok
+            "google business" in value || "লোকেশন" in value || "ঠিকানা" in value -> R.drawable.ic_action_location
+            "লগআউট" in value -> R.drawable.ic_action_logout
+            "হোমে ফিরুন" in value || "হোম" == value -> R.drawable.ic_nav_home
+            "ফিল্টার" in value || "সাজান" in value -> R.drawable.ic_action_filter
+            "আরও পণ্য" in value -> R.drawable.ic_action_more_products
+            "রিসেট" in value || "রিফ্রেশ" in value -> R.drawable.ic_action_refresh
+            else -> 0
+        }
+    }
+
+    private fun styleActionButton(button: Button, primary: Boolean = true) {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        button.isAllCaps = false
+        button.minHeight = dp(48)
+        button.minimumHeight = dp(48)
+        button.setPadding(dp(12), dp(9), dp(12), dp(9))
+        button.textSize = 13f
+        button.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        button.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(getColor(if (primary) R.color.gold else R.color.surface_tint))
+            setStroke(dp(1), getColor(if (primary) R.color.gold_dark else R.color.border))
+        }
+        button.setTextColor(getColor(if (primary) R.color.surface else R.color.text_main))
+        val iconRes = actionIconFor(button.text?.toString().orEmpty())
+        if (iconRes != 0) {
+            val icon = androidx.core.content.ContextCompat.getDrawable(this, iconRes)?.mutate()
+            icon?.setBounds(0, 0, dp(18), dp(18))
+            button.setCompoundDrawables(icon, null, null, null)
+            button.compoundDrawablePadding = dp(7)
+        }
+        button.stateListAnimator = null
+    }
+
+    private fun styleDialogButtons(dialog: AlertDialog) {
+        styleActionButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE), true)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let { styleActionButton(it, false) }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let { styleActionButton(it, false) }
+    }
+
+    private fun styleSpinner(spinner: Spinner) {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        spinner.minimumHeight = dp(48)
+        spinner.setPadding(dp(12), dp(6), dp(12), dp(6))
+        spinner.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(getColor(R.color.surface))
+            setStroke(dp(1), getColor(R.color.border))
+        }
+    }
+
+    private fun styleFormField(field: EditText) {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        field.textSize = 14f
+        field.setTextColor(getColor(R.color.text_main))
+        field.setHintTextColor(getColor(R.color.text_secondary))
+        field.setPadding(dp(14), dp(12), dp(14), dp(12))
+        field.minHeight = dp(52)
+        field.background = getDrawable(R.drawable.bg_form_field)
+        field.backgroundTintList = null
+        field.includeFontPadding = false
+        field.setSelectAllOnFocus(false)
+        field.isSaveEnabled = true
+        field.contentDescription = field.hint
+    }
+
+    private fun label(s:String)=TextView(this).apply{text=s;textSize=13f;setTextColor(getColor(R.color.text_secondary));setPadding(0,8,0,2)}
+    private fun money(n:Double)=String.format(Locale.US,"%,.0f",n)
+    private fun nowIso()=SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(Date())
+    private fun spinnerListener(action:()->Unit)=object:AdapterView.OnItemSelectedListener{override fun onNothingSelected(parent:AdapterView<*>?){};override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long)=action()}
+    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+}
