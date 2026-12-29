@@ -19,8 +19,8 @@ import java.util.concurrent.TimeUnit
 /** Uses the same public Supabase project and publishable key as the existing MM BAZAAR web app. */
 class Supabase(context: Context) {
     companion object {
-        const val URL = "https://xayxwilczioscmldqxxj.supabase.co"
-        const val KEY = "sb_publishable_piXc0n81QxyGhd-N2VPpvg_47MLQX41"
+        const val URL = "https://bxffcrmelmrtircrmipp.supabase.co"
+        const val KEY = "sb_publishable_E6FplUTsFTU367R1LfTVuw_ntugc_yu"
     }
 
     private val session = SecureSessionStore(context)
