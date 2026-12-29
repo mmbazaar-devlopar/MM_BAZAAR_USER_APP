@@ -84,3 +84,16 @@ The app module is the composition root: Application, MainActivity/host, top-leve
 ## Migration strategy
 
 Migrate incrementally. Preserve the existing Supabase schema, endpoint/query contracts, auth/session behavior, deep links, notifications and UI behavior. Extract one vertical slice at a time, add module-level tests and verify dependency direction before moving to the next slice. Do not delete legacy code until the replacement is wired and validated.
+
+## Shared Supabase platform and quota policy
+
+The Admin App, User App and Website must use the one owner-approved Supabase project defined in `SUPABASE_PLATFORM_POLICY.md`:
+
+- Project ref: `bxffcrmelmrtircrmipp` (organization `mmbazaar-devlopar's org`).
+- Do not create a separate project for an app without explicit owner approval.
+- This shared project does not mean shared unrestricted access. Enforce least privilege, RLS and sector/customer data boundaries on the backend.
+- Treat Supabase quotas as shared across all three apps. Use bounded queries, pagination, selected columns, debounced search, request deduplication, cache reuse/invalidation, selective Realtime, optimized image storage, and usage monitoring.
+- Avoid polling, N+1 queries, unbounded reads, duplicate uploads, repeated Auth/profile requests, retry storms and duplicate writes.
+- Before adding a feature, inspect existing schema/contracts/policies, estimate usage, reuse existing data paths where possible, and test access and request behavior.
+- Never commit service-role/secret keys or place privileged credentials in client apps. Use secure per-environment configuration.
+- A documentation change does not reconfigure deployed apps. Verify each app's actual Supabase URL/project ref and deployment environment before claiming it is connected.
